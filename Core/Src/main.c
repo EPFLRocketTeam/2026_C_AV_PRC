@@ -38,6 +38,15 @@
 #include "CAN.h"
 #include "usbd_cdc_if.h"
 
+/* Bench (HIL) regulation firmware: single ball valve, analog pressure input,
+ * USB commands. No FSM, CAN, I2C sensors or SD card. Set to 0 to build the
+ * flight firmware. */
+#define BENCH_REGULATION 1
+
+#if BENCH_REGULATION
+#include "../../Application/Bench/bench_regulation.hpp"
+#endif
+
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -261,12 +270,16 @@ int main(void)
   //Valve_ManualTest();
   HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_4);
 
+#if BENCH_REGULATION
+  bench_init();
+#else
   // reset mux
   HAL_GPIO_WritePin(GPIOD, GPIO_PIN_6, GPIO_PIN_RESET);
   HAL_Delay(1000);
   HAL_GPIO_WritePin(GPIOD, GPIO_PIN_6, GPIO_PIN_SET);
 
   main_init();
+#endif
   // i2c_bus_scan(&hi2c1);
 
   /* Reset cause. Printed here (after Prc_Fsm_Init()'s buzzer delays), not
@@ -293,17 +306,22 @@ int main(void)
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
 
+#if !BENCH_REGULATION
   HAL_Delay(1000);
 
 
 
   static uint32_t lastPeriodicTick = 0;
   static uint32_t lastTelemetryTick = 0;
+#endif
   while (1)
   {
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+#if BENCH_REGULATION
+	  bench_tick();
+#else
 	  main_tick();
 	  Prc_Fsm_Tick();
 
@@ -367,6 +385,7 @@ int main(void)
 
 	    //Valve_ManualTest();    /* TODO: verify Sol1-4/BV_CTRL wiring & NC/NO assumptions before running, see Drivers/Valve/Impl/ValveList.cpp */
 	  }
+#endif
   }
   /* USER CODE END 3 */
 }
@@ -602,6 +621,9 @@ static void MX_FDCAN1_Init(void)
 {
 
   /* USER CODE BEGIN FDCAN1_Init 0 */
+#if BENCH_REGULATION
+  return; /* CAN unused on the bench */
+#endif
 
   /* USER CODE END FDCAN1_Init 0 */
 
@@ -686,6 +708,9 @@ static void MX_I2C1_Init(void)
 {
 
   /* USER CODE BEGIN I2C1_Init 0 */
+#if BENCH_REGULATION
+  return; /* I2C pressure sensors unused on the bench */
+#endif
 
   /* USER CODE END I2C1_Init 0 */
 
@@ -734,6 +759,12 @@ static void MX_SDMMC1_SD_Init(void)
 {
 
   /* USER CODE BEGIN SDMMC1_Init 0 */
+#if BENCH_REGULATION
+  /* No SD card on the bench: HAL_SD_Init() would fail and end in
+   * Error_Handler(). Also keeps sd_pre_init() from reconfiguring PLL2,
+   * which clocks the ADC. */
+  return;
+#endif
   sd_pre_init();
   /* USER CODE END SDMMC1_Init 0 */
 
